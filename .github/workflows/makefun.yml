@@ -36,12 +36,12 @@ jobs:
           PY
       - name: Download the live kit and verify its sha256
         run: |
-          curl -sS -D kit-headers.txt -o kit.tar.gz "https://make.fun/c/${SLUG}/kit"
-          expected=$(grep -i '^x-kit-tarball-sha256:' kit-headers.txt | tr -d '\r' | awk '{print $2}')
+          curl -sS -D "$RUNNER_TEMP/kit-headers.txt" -o "$RUNNER_TEMP/kit.tar.gz" "https://make.fun/c/${SLUG}/kit"
+          expected=$(grep -i '^x-kit-tarball-sha256:' "$RUNNER_TEMP/kit-headers.txt" | tr -d '\r' | awk '{print $2}')
           echo "expected kit sha256: ${expected}"
-          echo "${expected}  kit.tar.gz" | sha256sum -c -
-          mkdir -p kit && tar -xzf kit.tar.gz -C kit
-          echo "KIT_DIR=$(find kit -maxdepth 1 -mindepth 1 -type d | head -1)" >> "$GITHUB_ENV"
+          echo "${expected}  $RUNNER_TEMP/kit.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/kit" && tar -xzf "$RUNNER_TEMP/kit.tar.gz" -C "$RUNNER_TEMP/kit"
+          echo "KIT_DIR=$(find "$RUNNER_TEMP/kit" -maxdepth 1 -mindepth 1 -type d | head -1)" >> "$GITHUB_ENV"
       - name: Fee show must say no_entry_fee
         run: |
           set +e
