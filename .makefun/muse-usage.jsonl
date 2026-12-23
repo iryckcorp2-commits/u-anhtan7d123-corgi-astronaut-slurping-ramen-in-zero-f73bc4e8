@@ -1,1 +1,2 @@
-{"type":"session_header","session_id":"placeholder-usage","created_at":"2026-12-23T05:18:03Z","note":"PLACEHOLDER replaced by finisher with muse usage rows"}
+{"agent_id": "26d2c236-68d4-46c5-a0ec-b0c88b564005", "message_id": "01a2a151-4785-7d70-b70c-b6fe32be811c", "created_at": 1798003368, "input_tokens": 2744105, "output_tokens": 8446, "model": "ipnext/p5.1-v5"}
+{"agent_id": "4a130500-77ce-4896-8604-f4dde2bb8896", "message_id": "01a2a155-c0f3-7ab1-a820-28bf1dbdd393", "created_at": 1798004087, "input_tokens": 5370409, "output_tokens": 21637, "model": "ipnext/p5.1-v5"}
