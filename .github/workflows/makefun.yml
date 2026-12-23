@@ -1,0 +1,110 @@
+name: makefun
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    env:
+      SLUG: u-anhtan7d123-corgi-astronaut-slurping-ramen-in-zero-f73bc4e8
+      MAKEFUN_API_KEY: ${{ secrets.MAKEFUN_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Gate, run the entry like the grader
+        run: |
+          sudo mkdir -p /output && sudo chmod 777 /output
+          python3 main.py
+          python3 - <<'PY'
+          import struct
+          data = open("/output/entry.png", "rb").read()
+          assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+          w, h = struct.unpack(">II", data[16:24])
+          assert (w, h) == (1024, 1024), (w, h)
+          assert len(data) <= 1048576, len(data)
+          print("gate ok", w, h, len(data))
+          PY
+      - name: Download the live kit and verify its sha256
+        run: |
+          curl -sS -D kit-headers.txt -o kit.tar.gz "https://make.fun/c/${SLUG}/kit"
+          expected=$(grep -i '^x-kit-tarball-sha256:' kit-headers.txt | tr -d '\r' | awk '{print $2}')
+          echo "expected kit sha256: ${expected}"
+          echo "${expected}  kit.tar.gz" | sha256sum -c -
+          mkdir -p kit && tar -xzf kit.tar.gz -C kit
+          echo "KIT_DIR=$(find kit -maxdepth 1 -mindepth 1 -type d | head -1)" >> "$GITHUB_ENV"
+      - name: Fee show must say no_entry_fee
+        run: |
+          set +e
+          out=$(cd "$KIT_DIR" && node cli/makefun.mjs fee show "$SLUG" --json 2>&1)
+          code=$?
+          set -e
+          echo "$out"
+          echo "fee show exit code: ${code}"
+          case "$out" in
+            *no_entry_fee*) echo "free to enter, continuing" ;;
+            *) echo "entry fee present or unclear, refusing to pay"; exit 1 ;;
+          esac
+      - name: Write wallet keypair from secret
+        env:
+          MAKEFUN_WALLET_JSON: ${{ secrets.MAKEFUN_WALLET_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$MAKEFUN_WALLET_JSON" > "$RUNNER_TEMP/wallet.json"
+          chmod 600 "$RUNNER_TEMP/wallet.json"
+          test -s "$RUNNER_TEMP/wallet.json"
+      - name: Bundle transcripts
+        run: |
+          cd "$KIT_DIR"
+          node cli/makefun.mjs bundle \
+            --repo "$GITHUB_WORKSPACE" \
+            --out "$GITHUB_WORKSPACE/../transcripts.tar.gz" \
+            --session "$GITHUB_WORKSPACE/.makefun/session.jsonl" \
+            --parent-session "$GITHUB_WORKSPACE/.makefun/parent-session.jsonl" \
+            --system-prompt "$GITHUB_WORKSPACE/.makefun/system-prompt.md" \
+            --prompt-file "$GITHUB_WORKSPACE/.makefun/prompt.txt" \
+            --prompt-origin handed-off \
+            --prompt-via "Leo approval handed off by parent agent to builder subagent" \
+            --muse-usage "$GITHUB_WORKSPACE/.makefun/muse-usage.jsonl" \
+            --provider meta \
+            --model muse-spark-1.3 \
+            --mcp none \
+            --effort default \
+            --instructions none \
+            --no-discover
+      - name: Check until zero failures
+        run: |
+          cd "$KIT_DIR"
+          node cli/makefun.mjs check \
+            --kit . \
+            --repo "$GITHUB_WORKSPACE" \
+            --worktree \
+            --transcripts "$GITHUB_WORKSPACE/../transcripts.tar.gz" \
+            --json > "$RUNNER_TEMP/check.json" || true
+          cat "$RUNNER_TEMP/check.json"
+          python3 - <<'PY'
+          import json, os, sys
+          data = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "check.json")))
+          failed = data.get("failed") or []
+          print("failed checks:", failed)
+          sys.exit(1 if failed else 0)
+          PY
+      - name: Submit without a fee
+        run: |
+          cd "$KIT_DIR"
+          node cli/makefun.mjs submit \
+            --competition "$SLUG" \
+            --repo-url "https://github.com/${{ github.repository }}" \
+            --commit "${{ github.sha }}" \
+            --title "Zero-G Ramen" \
+            --bundle "$GITHUB_WORKSPACE/../transcripts.tar.gz" \
+            --keypair "$RUNNER_TEMP/wallet.json"
